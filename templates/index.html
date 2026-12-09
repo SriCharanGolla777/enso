@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ENSO Observatory — El Niño &amp; La Niña ML Forecast Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  {% if has_video %}
+  <video id="bgv" autoplay muted loop playsinline>
+    <source src="{{ url_for('static', filename='video/ocean.mp4') }}" type="video/mp4">
+  </video>
+  {% endif %}
+  <canvas id="oceanBg" aria-hidden="true"></canvas>
+  <div class="ov"></div>
+
+  <header class="hero">
+    <div class="hero-badge">
+      <span class="pulse-dot"></span>
+      <span>NOAA ONI 1950–2026 &amp; Multi-Horizon ML Forecast Engine</span>
+    </div>
+    <h1>ENSO Observatory</h1>
+    <p class="hero-sub">
+      Interactive machine-learning platform for monitoring, explaining, and forecasting
+      <strong class="e">El Niño</strong> and <strong class="l">La Niña</strong> across 1 to 12 month lead times.
+    </p>
+
+    <div class="snapshot-bar" id="snapshotBar">
+      <div class="snap-item">
+        <span class="snap-lbl">Latest Observation</span>
+        <span class="snap-val mono" id="snapDate">—</span>
+      </div>
+      <div class="snap-item">
+        <span class="snap-lbl">Niño 3.4 (3-mo)</span>
+        <span class="snap-val mono" id="snapNino">—</span>
+      </div>
+      <div class="snap-item">
+        <span class="snap-lbl">Warm Water Vol.</span>
+        <span class="snap-val mono" id="snapWwv">—</span>
+      </div>
+      <div class="snap-item">
+        <span class="snap-lbl">1-Mo ML Outlook</span>
+        <span class="snap-val" id="snapOutlook1">Calculating…</span>
+      </div>
+      <div class="snap-item">
+        <span class="snap-lbl">3-Mo ML Outlook</span>
+        <span class="snap-val" id="snapOutlook3">Calculating…</span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="nav" class="top-nav" aria-label="Primary">
+    <button data-t="p" class="on">⚡ Forecast Lab</button>
+    <button data-t="s">🌊 Pacific Simulator</button>
+    <button data-t="h">📈 History &amp; Events</button>
+    <button data-t="d">🔬 NOAA Detection</button>
+    <button data-t="m">🧠 Model &amp; Architecture</button>
+  </nav>
+
+  <main>
+    <!-- ==================== TAB 1: FORECAST LAB ==================== -->
+    <section id="p" class="on">
+      <div class="lab-grid">
+        <!-- Left column: Controls & Presets -->
+        <div class="card lab-controls">
+          <div class="card-head">
+            <div>
+              <h2>Ocean-Atmosphere Inputs</h2>
+              <p class="m">Adjust 3-month averaged anomalies to run live ML inference across all 5 horizons.</p>
+            </div>
+            <span class="live-pill" id="liveBadge">● Live ML</span>
+          </div>
+
+          <div class="preset-group">
+            <span class="mini-lbl">Quick Scenarios</span>
+            <div class="chip-row">
+              <button class="chip active" data-preset="latest">Latest (<span id="latestBtnDate"></span>)</button>
+              <button class="chip" data-preset="elnino">Super El Niño</button>
+              <button class="chip" data-preset="lanina">Strong La Niña</button>
+              <button class="chip" data-preset="neutral">Neutral</button>
+            </div>
+          </div>
+
+          <div class="hindcast-box">
+            <div class="hindcast-head">
+              <span class="mini-lbl">🕒 Hindcast Time Machine (1980–2026)</span>
+              <button class="link-btn" id="clearHindcast" hidden>Exit Replay</button>
+            </div>
+            <div class="hindcast-row">
+              <select id="histDateSelect" aria-label="Select historical month">
+                <option value="">Jump to any historical month…</option>
+              </select>
+            </div>
+            <div class="chip-row small-chips">
+              <button class="chip subtle" data-hist="1997-11">Nov 1997</button>
+              <button class="chip subtle" data-hist="2010-11">Nov 2010</button>
+              <button class="chip subtle" data-hist="2015-09">Sep 2015</button>
+              <button class="chip subtle" data-hist="2023-06">Jun 2023</button>
+              <button class="chip subtle" data-hist="2026-07">Jul 2026</button>
+            </div>
+          </div>
+
+          <div class="sliders-wrap" id="slidersWrap"></div>
+
+          <div class="action-row">
+            <button class="btn" id="bl">↺ Reset to Latest</button>
+            <button class="btn p" id="bp">Run ML Forecast</button>
+          </div>
+        </div>
+
+        <!-- Right column: Multi-Horizon Outputs -->
+        <div class="lab-outputs">
+          <!-- Horizon Tabs + Primary Result -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>ML Phase Forecast</h2>
+                <p class="m" id="forecastSub">Multinomial Logistic Regression trained on 1980–2026 data</p>
+              </div>
+              <div class="horizon-pills" id="hzPills">
+                <button class="hp on" data-h="1">1m</button>
+                <button class="hp" data-h="3">3m</button>
+                <button class="hp" data-h="6">6m</button>
+                <button class="hp" data-h="9">9m</button>
+                <button class="hp" data-h="12">12m</button>
+              </div>
+            </div>
+
+            <div class="forecast-hero" id="forecastHero">
+              <div class="fh-main">
+                <span class="fh-tag" id="fhHorizonTag">1-Month Horizon</span>
+                <div class="fh-phase" id="fhPhase">—</div>
+                <p class="m" id="fhSummary">Adjust inputs or choose a preset to forecast.</p>
+              </div>
+              <div class="fh-metrics">
+                <div class="metric-box">
+                  <span class="snap-lbl">Model Skill</span>
+                  <span class="mono metric-num" id="fhAcc">—</span>
+                </div>
+                <div class="metric-box">
+                  <span class="snap-lbl">Baseline</span>
+                  <span class="mono metric-num" id="fhBase">—</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="hindcastBanner" class="hindcast-banner" hidden></div>
+
+            <div class="prob-bars" id="probBars"></div>
+
+            <div class="skill-warn" id="skillWarn" hidden>
+              ⚠ <strong>Low-Skill Horizon (Spring Predictability Barrier):</strong> At 9–12 months lead time,
+              model accuracy is comparable to simple persistence. Treat long-range probabilities as indicative only.
+            </div>
+          </div>
+
+          <!-- Trajectory + Explainability Side-by-Side -->
+          <div class="two-col">
+            <div class="card">
+              <h3>1–12 Month Probability Trajectory</h3>
+              <p class="m">How phase probabilities evolve across all 5 forecast horizons.</p>
+              <div class="chart-box">
+                <svg id="trajSvg" viewBox="0 0 460 220" class="resp-svg"></svg>
+              </div>
+              <div class="legend-row">
+                <span><i class="dot red"></i> El Niño</span>
+                <span><i class="dot blue"></i> La Niña</span>
+                <span><i class="dot teal"></i> Neutral</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Feature Attribution (<span id="attrHorizonLbl">1m</span>)</h3>
+              <p class="m">Log-odds push of each indicator toward <strong id="attrTargetLbl">El Niño</strong>.</p>
+              <div id="attribChart" class="attrib-chart"></div>
+            </div>
+          </div>
+
+          <!-- Recharge-Oscillator Phase Space -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Recharge-Oscillator Phase Space (1980–2026)</h3>
+                <p class="m">Niño 3.4 SST anomaly vs Warm Water Volume anomaly. Colored by actual outcome <strong id="phaseHorizonLbl">3 months</strong> later; crosshair = current inputs.</p>
+              </div>
+            </div>
+            <div class="chart-box">
+              <svg id="phaseSpaceSvg" viewBox="0 0 700 260" class="resp-svg"></svg>
+            </div>
+            <div class="legend-row">
+              <span><i class="dot red"></i> Became El Niño</span>
+              <span><i class="dot blue"></i> Became La Niña</span>
+              <span><i class="dot gray"></i> Became Neutral</span>
+              <span><i class="dot gold"></i> Current Input State</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: PACIFIC SIMULATOR ==================== -->
+    <section id="s">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Equatorial Pacific Ocean &amp; Walker Circulation Simulator</h2>
+            <p class="m">Visualize how trade winds, the warm water pool, thermocline tilt, and atmospheric convection shift across ENSO states.</p>
+          </div>
+          <div class="chip-row">
+            <button class="btn p" data-s="n">Normal</button>
+            <button class="btn" data-s="e">El Niño</button>
+            <button class="btn" data-s="l">La Niña</button>
+            <button class="btn" data-s="sync">🔗 Sync with Forecast Lab</button>
+          </div>
+        </div>
+
+        <div class="sim-stage">
+          <svg id="pacSvg" viewBox="0 0 820 330" class="resp-svg">
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#051428"/>
+                <stop offset="100%" stop-color="#0b2847"/>
+              </linearGradient>
+              <linearGradient id="deepOcean" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0d4b82"/>
+                <stop offset="100%" stop-color="#03162b"/>
+              </linearGradient>
+              <linearGradient id="warmPoolGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#ff6b4a" stop-opacity="0.92"/>
+                <stop offset="50%" stop-color="#fb923c" stop-opacity="0.88"/>
+                <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.8"/>
+              </linearGradient>
+              <clipPath id="oceanClip">
+                <rect x="40" y="135" width="740" height="165" rx="10"/>
+              </clipPath>
+            </defs>
+
+            <!-- Atmosphere & Ocean Frame -->
+            <rect x="40" y="16" width="740" height="119" rx="10" fill="url(#skyGrad)" stroke="rgba(255,255,255,0.12)"/>
+            <rect x="40" y="135" width="740" height="165" rx="10" fill="url(#deepOcean)" stroke="rgba(255,255,255,0.18)"/>
+
+            <!-- Deep cold ocean & upwelling -->
+            <g clip-path="url(#oceanClip)">
+              <!-- Warm surface layer above thermocline -->
+              <path id="warmLayer" d="M40,135 L780,135 L780,175 Q410,210 40,245 Z" fill="url(#warmPoolGrad)" style="transition:all 0.9s ease"/>
+              <!-- Thermocline dashed line -->
+              <path id="thermocline" d="M40,245 Q410,210 780,175" fill="none" stroke="#fde047" stroke-width="2.5" stroke-dasharray="7 5" style="transition:all 0.9s ease"/>
+              <!-- Cold upwelling arrows in East -->
+              <g id="upwelling" style="transition:all 0.8s ease">
+                <path d="M720,285 L720,205 M712,217 L720,203 L728,217" stroke="#60a5fa" stroke-width="3" fill="none" stroke-linecap="round"/>
+                <path d="M685,285 L685,215 M677,227 L685,213 L693,227" stroke="#60a5fa" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.75"/>
+                <text x="665" y="290" fill="#93c5fd" font-size="11" font-weight="600">Cold Upwelling</text>
+              </g>
+            </g>
+
+            <!-- Convective Storm Cloud / Rain -->
+            <g id="convCloud" transform="translate(155, 42)" style="transition:transform 0.9s ease">
+              <ellipse cx="0" cy="22" rx="52" ry="18" fill="#cbd5e1" opacity="0.9"/>
+              <circle cx="-22" cy="14" r="18" fill="#e2e8f0" opacity="0.95"/>
+              <circle cx="4" cy="9" r="22" fill="#f8fafc" opacity="0.98"/>
+              <circle cx="28" cy="16" r="15" fill="#e2e8f0" opacity="0.92"/>
+              <g id="rainDrops" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.85">
+                <line x1="-24" y1="44" x2="-29" y2="62"/>
+                <line x1="-6" y1="46" x2="-11" y2="66"/>
+                <line x1="12" y1="44" x2="7" y2="62"/>
+                <line x1="28" y1="46" x2="23" y2="64"/>
+              </g>
+              <text x="0" y="-16" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">Convection &amp; Rain (Low OLR)</text>
+            </g>
+
+            <!-- Trade Winds Arrows -->
+            <g id="windGroup" style="transition:all 0.8s ease">
+              <text id="windLabel" x="410" y="96" text-anchor="middle" fill="#f8fafc" font-size="15" font-weight="600">
+                ⟵  ⟵  Equatorial Trade Winds (East to West)  ⟵  ⟵
+              </text>
+            </g>
+
+            <!-- Geography labels -->
+            <text x="52" y="318" fill="#cbd5e1" font-size="12" font-weight="600">🌏 West Pacific (Indonesia / Australia)</text>
+            <text x="410" y="318" text-anchor="middle" fill="#94a3b8" font-size="11">Niño 3.4 Region (170°W–120°W)</text>
+            <text x="768" y="318" text-anchor="end" fill="#cbd5e1" font-size="12" font-weight="600">🌎 East Pacific (Peru / Ecuador)</text>
+            <text x="52" y="268" fill="#fde047" font-size="11" font-weight="600">Thermocline (20°C isotherm)</text>
+          </svg>
+        </div>
+
+        <div class="sim-info-bar" id="pacStatusCard">
+          <div class="sim-badge" id="pacStateTitle">Normal State</div>
+          <p id="pacT" class="m"></p>
+        </div>
+      </div>
+
+      <!-- Global Teleconnections Explorer -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Global Climate Teleconnections</h2>
+            <p class="m">How Pacific sea-surface temperature shifts reshape weather, monsoons, and marine ecosystems worldwide.</p>
+          </div>
+          <div class="chip-row">
+            <button class="chip active" data-impact="elnino">🔥 El Niño Impacts</button>
+            <button class="chip" data-impact="lanina">❄️ La Niña Impacts</button>
+          </div>
+        </div>
+        <div class="impact-grid" id="impactGrid"></div>
+      </div>
+
+      <!-- Optional Media Gallery (renders gracefully if images exist or shows clean placeholder cards) -->
+      <div class="card">
+        <h2>ENSO Physical Indicators Explained</h2>
+        <div class="g">
+          <div class="info-tile">
+            <h3>Niño 3.4 &amp; ONI</h3>
+            <p class="m">3-month running mean of sea-surface temperature anomalies in 5°N–5°S, 120°W–170°W. Values ≥ +0.5 °C signal El Niño; ≤ −0.5 °C signal La Niña.</p>
+          </div>
+          <div class="info-tile">
+            <h3>Warm Water Volume (WWV)</h3>
+            <p class="m">Volume of water above the 20°C thermocline across the equatorial Pacific. WWV builds up 3–6 months <em>before</em> El Niño peaks (recharge-oscillator).</p>
+          </div>
+          <div class="info-tile">
+            <h3>T300 Subsurface Temp</h3>
+            <p class="m">Average temperature anomaly in the top 300 meters. Subsurface Kelvin waves propagate eastward beneath the surface before surfacing as SST anomalies.</p>
+          </div>
+          <div class="info-tile">
+            <h3>OLR &amp; Trade Winds</h3>
+            <p class="m">Outgoing Longwave Radiation measures deep tropical storm clouds. Negative OLR in the Central Pacific means warm water has shifted convection eastward.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: HISTORY & EVENTS ==================== -->
+    <section id="h">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>ONI Historical Timeline (1950–2026)</h2>
+            <p class="m">Hover to inspect any month. Click a point (1980–2026) to replay it in the Forecast Lab.</p>
+          </div>
+          <div class="chip-row" id="zoomBtns">
+            <button class="chip active" data-range="all">All (1950–2026)</button>
+            <button class="chip" data-range="1950-1980">1950–1980</button>
+            <button class="chip" data-range="1980-2000">1980–2000</button>
+            <button class="chip" data-range="2000-2026">2000–2026</button>
+            <button class="chip" data-range="2015-2026">2015–2026</button>
+          </div>
+        </div>
+
+        <div class="spotlight-row">
+          <span class="mini-lbl">Super-Event Spotlights:</span>
+          <button class="chip subtle" data-zoom="1981-1984">1982–83 El Niño</button>
+          <button class="chip subtle" data-zoom="1996-1999">1997–98 El Niño</button>
+          <button class="chip subtle" data-zoom="2009-2012">2010–11 La Niña</button>
+          <button class="chip subtle" data-zoom="2014-2017">2015–16 El Niño</button>
+          <button class="chip subtle" data-zoom="2022-2026">2023–26 Cycle</button>
+        </div>
+
+        <div class="chart-box relative">
+          <svg id="ch" viewBox="0 0 920 260" class="resp-svg"></svg>
+          <div id="chTooltip" class="chart-tooltip" hidden></div>
+        </div>
+      </div>
+
+      <!-- Multi-Indicator Explorer (1980-2026) -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Ocean-Atmosphere Coupling Explorer (1980–2026)</h2>
+            <p class="m">Compare Niño 3.4 SST against subsurface &amp; atmospheric precursors from <code>enso_merged_monthly.csv</code>.</p>
+          </div>
+          <div class="chip-row" id="indBtns">
+            <button class="chip active" data-ind="wwv">Warm Water Vol.</button>
+            <button class="chip" data-ind="t300">T300 Anomaly</button>
+            <button class="chip" data-ind="soi">SOI</button>
+            <button class="chip" data-ind="olr">OLR Anomaly</button>
+          </div>
+        </div>
+        <div class="chart-box">
+          <svg id="multiSvg" viewBox="0 0 920 230" class="resp-svg"></svg>
+        </div>
+        <div class="legend-row">
+          <span><i class="dot gold"></i> Niño 3.4 Anomaly (°C)</span>
+          <span><i class="dot teal"></i> <span id="secIndLabel">Warm Water Volume (×10¹⁴ m³)</span></span>
+        </div>
+      </div>
+
+      <!-- Official Event Table -->
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>NOAA Official ENSO Event Catalog</h2>
+            <p class="m">Events require at least 5 consecutive overlapping 3-month seasons at or beyond ±0.5 °C.</p>
+          </div>
+          <div class="kpi-mini" id="evSummary"></div>
+        </div>
+        <div class="filter-toolbar">
+          <div class="chip-row">
+            <button class="btn p" data-f="all">All</button>
+            <button class="btn" data-f="El Niño">El Niño</button>
+            <button class="btn" data-f="La Niña">La Niña</button>
+          </div>
+          <div class="filter-inputs">
+            <select id="strFilter" aria-label="Filter by strength">
+              <option value="all">All Strengths</option>
+              <option value="Very strong">Very strong (≥2.0)</option>
+              <option value="Strong">Strong (1.5–1.99)</option>
+              <option value="Moderate">Moderate (1.0–1.49)</option>
+              <option value="Weak">Weak (0.5–0.99)</option>
+            </select>
+            <input id="yrSearch" type="text" placeholder="Filter year (e.g. 1997)…" aria-label="Filter by year">
+          </div>
+        </div>
+        <div class="sc table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Seasons</th>
+                <th>Peak ONI</th>
+                <th>Strength</th>
+                <th>Replay</th>
+              </tr>
+            </thead>
+            <tbody id="tb"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: NOAA DETECTION ==================== -->
+    <section id="d">
+      <div class="two-col">
+        <div class="card">
+          <h2>a) Single-Season ONI Classifier</h2>
+          <p class="m">Slide or enter one 3-month Oceanic Niño Index value (°C) to classify its phase and intensity.</p>
+          <div class="slider-head">
+            <label for="a1">ONI Value (°C)</label>
+            <span class="mono val-badge" id="a1Val">1.20 °C</span>
+          </div>
+          <input id="a1Range" type="range" min="-2.5" max="2.8" step="0.05" value="1.2">
+          <input id="a1" type="number" step="0.01" value="1.2" placeholder="e.g. 1.2">
+          <div class="gauge-wrap">
+            <div class="gauge-bar">
+              <div class="gauge-zone lanina"></div>
+              <div class="gauge-zone neutral"></div>
+              <div class="gauge-zone elnino"></div>
+              <div class="gauge-needle" id="a1Needle"></div>
+            </div>
+            <div class="gauge-labels">
+              <span>La Niña ≤ −0.5</span>
+              <span>Neutral</span>
+              <span>El Niño ≥ +0.5</span>
+            </div>
+          </div>
+          <div class="res" id="ra"></div>
+        </div>
+
+        <div class="card">
+          <h2>b) 5-Season Official Event Validator</h2>
+          <p class="m">NOAA declares an official ENSO event only when <strong>5 consecutive overlapping seasons</strong> reach ≥ +0.5 °C or ≤ −0.5 °C.</p>
+          <div class="chip-row small-chips">
+            <button class="chip subtle" data-det="1.2,1.6,2.1,2.4,2.2">1997–98 El Niño</button>
+            <button class="chip subtle" data-det="-0.9,-1.3,-1.6,-1.7,-1.5">2010–11 La Niña</button>
+            <button class="chip subtle" data-det="0.6,0.7,0.4,0.6,0.8">Interrupted (No Event)</button>
+            <button class="chip subtle" data-det="0.46,0.95,1.39,1.8,2.1">2026 Developing</button>
+          </div>
+          <div class="row" id="bi"></div>
+          <div class="season-pills" id="seasonPills"></div>
+          <p><button class="btn p" id="bb">Validate 5-Season Rule</button></p>
+          <div class="res" id="rb">Result will appear here.</div>
+        </div>
+      </div>
+      <div class="card">
+        <p class="m">ℹ <strong>Rule-Based Detection vs. Machine Learning:</strong> Detection identifies an ongoing or past event using NOAA's official ±0.5 °C threshold rule. To forecast future phases 1–12 months ahead from ocean-atmosphere precursors, use the <strong>Forecast Lab</strong>.</p>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: MODEL & ARCHITECTURE ==================== -->
+    <section id="m">
+      <div class="card">
+        <h2>ML Model Performance (1996–2025 Expanding-Window Backtest)</h2>
+        <p class="m">Each horizon (1, 3, 6, 9, 12 months) is evaluated out-of-sample on unseen 5-year blocks against a "phase persists" baseline.</p>
+        <div class="two-col">
+          <div class="chart-box">
+            <svg id="accSvg" viewBox="0 0 460 230" class="resp-svg"></svg>
+          </div>
+          <div class="sc">
+            <table id="at"></table>
+            <p class="m" style="margin-top:10px">
+              At 1–6 months, ocean heat precursors (WWV &amp; T300) and OLR convection beat persistence.
+              At 9–12 months, ENSO crosses the boreal spring predictability barrier, reducing deterministic skill.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Learned Logistic Regression Weights</h2>
+            <p class="m">Standardized coefficients (<code>coef_</code>) showing what the ML model relies on at each lead time.</p>
+          </div>
+          <div class="horizon-pills" id="diagPills">
+            <button class="hp on" data-dh="1">1m</button>
+            <button class="hp" data-dh="3">3m</button>
+            <button class="hp" data-dh="6">6m</button>
+            <button class="hp" data-dh="9">9m</button>
+            <button class="hp" data-dh="12">12m</button>
+          </div>
+        </div>
+        <div id="diagMeta" class="kpi-mini" style="margin-bottom:12px"></div>
+        <div class="sc">
+          <table id="coefTable"></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Pipeline Architecture</h2>
+        <div class="pipe-grid">
+          <div class="pipe-step">
+            <span class="step-num">01</span>
+            <h4>Data Fusion</h4>
+            <p class="m">Merges monthly Niño 3.4, ONI (1950–2026), Warm Water Volume, T300 subsurface temp, and Central Pacific OLR (1980–2026).</p>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">02</span>
+            <h4>Feature Engineering</h4>
+            <p class="m">Computes 3-month rolling means for physical stability plus 3-month Niño 3.4 momentum (<code>Δn</code>).</p>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">03</span>
+            <h4>Balanced Training</h4>
+            <p class="m"><code>StandardScaler</code> + 5 horizon-specific multinomial <code>LogisticRegression</code> models with <code>class_weight="balanced"</code>.</p>
+          </div>
+          <div class="pipe-step">
+            <span class="step-num">04</span>
+            <h4>Explainable Inference</h4>
+            <p class="m">Outputs calibrated phase probabilities across 1–12 months and per-feature log-odds attributions in real time.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>const D = {{ data|tojson }};</script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
